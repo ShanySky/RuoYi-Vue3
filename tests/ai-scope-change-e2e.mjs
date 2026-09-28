@@ -12,7 +12,7 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
 const page = await context.newPage()
 let turns = 0
-page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/ai/chat/turn')) turns++ })
+page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/ai/chat/turn/stream')) turns++ })
 try {
   await page.goto('http://127.0.0.1:5184/login', { waitUntil: 'networkidle' })
   await page.getByPlaceholder('账号').fill(account)

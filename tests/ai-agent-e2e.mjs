@@ -948,7 +948,7 @@ try {
   console.log('21. F5 during pending WRITE cancels the orphaned run, invalidates the old page instance and never persists the write')
   const userPageTurnRuntimes = []
   const captureUserPageRuntime = request => {
-    if (!request.url().endsWith('/ai/chat/turn') || request.method() !== 'POST') return
+    if (!request.url().endsWith('/ai/chat/turn/stream') || request.method() !== 'POST') return
     try {
       const body = request.postDataJSON()
       if (body?.route === '/system/user') {

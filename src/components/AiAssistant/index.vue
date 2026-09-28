@@ -271,7 +271,7 @@ import QuickSettings from './QuickSettings.vue'
 import Artifacts from './Artifacts.vue'
 import { useConversationHistory } from './useConversationHistory'
 import {
-  cancelAiRun, cancelAiRunByClientKey, createAiConversation, getAiConversationRunState, sendAiTurn, confirmAiServerTool
+  cancelAiRun, cancelAiRunByClientKey, createAiConversation, getAiConversationRunState, streamAiTurn, confirmAiServerTool
 } from '@/api/ai/chat'
 import {
   getCurrentPageContext, getCurrentPageRuntime, getFrontendToolDefinitions, invokeFrontendTool
@@ -660,8 +660,35 @@ function buildRequest(extra) {
 async function driveTurn(extra, generation, signal, lifecycleEpoch = aiStore.lifecycleEpoch) {
   const clientRunKey = extra?.clientRunKey || activeClientRunKey
   let payload = buildRequest(extra)
-  for (let i = 0; i < 16; i++) {
-    const res = await sendAiTurn(payload, { signal })
+  while (true) {
+    let partial = null
+    let finalReceived = false
+    let res
+    try {
+      res = await streamAiTurn(payload, {
+        signal,
+        onEvent: (event, data) => {
+          if (generation !== runGeneration || lifecycleEpoch !== aiStore.lifecycleEpoch) return
+          if (event === 'started' && data.runId) {
+            activeRunId = data.runId
+            aiStore.setLiveRun(data.runId, clientRunKey, 'RUNNING')
+          }
+          if (event === 'text_delta' && data.text) {
+            if (!partial) {
+              append('assistant', '')
+              partial = aiStore.messages.at(-1)
+            }
+            partial.text += data.text
+            nextTick(() => {
+              if (messagePane.value) messagePane.value.scrollTop = messagePane.value.scrollHeight
+            })
+          }
+        }
+      })
+      finalReceived = true
+    } finally {
+      if (!finalReceived && partial) aiStore.messages = aiStore.messages.filter(item => item !== partial)
+    }
     if (generation !== runGeneration || lifecycleEpoch !== aiStore.lifecycleEpoch) return
 
     const data = res.data || {}
@@ -675,9 +702,11 @@ async function driveTurn(extra, generation, signal, lifecycleEpoch = aiStore.lif
       return
     }
     if (data.type === 'MESSAGE') {
-      append('assistant', data.message || '')
+      if (partial) partial.text = data.message || ''
+      else append('assistant', data.message || '')
       return
     }
+    if (partial) aiStore.messages = aiStore.messages.filter(item => item !== partial)
     if (data.type !== 'TOOL_CALL' || !data.toolCall) {
       throw new Error('AI 返回了无法识别的状态')
     }
@@ -755,7 +784,6 @@ async function driveTurn(extra, generation, signal, lifecycleEpoch = aiStore.lif
       payload = resultPayload
     }
   }
-  throw new Error('本轮页面工具调用次数超过限制')
 }
 
 function resetEscArmed() {

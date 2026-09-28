@@ -1,4 +1,6 @@
 import request from '@/utils/request'
+import { getToken } from '@/utils/auth'
+import { readAiChatStream } from './chatStream'
 
 export function getAiConversationRunState(conversationId) {
   return request({ url: `/ai/chat/conversations/${conversationId}/run-state`, method: 'get' })
@@ -13,6 +15,20 @@ export function sendAiTurn(data, options = {}) {
     headers: { repeatSubmit: false },
     signal: options.signal
   })
+}
+
+export async function streamAiTurn(data, options = {}) {
+  const response = await fetch(`${import.meta.env.VITE_APP_BASE_API}/ai/chat/turn/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${getToken() || ''}`
+    },
+    body: JSON.stringify(data),
+    signal: options.signal,
+    credentials: 'same-origin'
+  })
+  return readAiChatStream(response, options.onEvent, options.signal)
 }
 
 export function confirmAiServerTool(conversationId, callId, approved, options = {}) {
